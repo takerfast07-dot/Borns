@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>HustleGram — Admin Control Panel v7</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#0e1621; --rail:#17212b; --surface:#1f2c3a; --surface-2:#28384a; --line:#2b3b4d;
+    --fg:#f5f9fc; --muted:#8b9eb0; --blue:#5288c1; --cyan:#64b5f6;
+    --green:#22c55e; --red:#ef4444; --amber:#f59e0b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px}
+  body{display:flex;min-height:100vh}
+  .gate{position:fixed;inset:0;z-index:200;background:radial-gradient(circle at top,#132440,var(--bg) 70%);display:flex;align-items:center;justify-content:center;padding:18px}
+  .gate.hidden{display:none}
+  .gate-card{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:14px}
+  .gate-err{color:#fca5a5;font-size:12.5px;font-weight:700;min-height:18px}
+  .app-shell{display:flex;width:100%;min-height:100vh}
+  .app-shell.locked{filter:blur(6px);pointer-events:none;user-select:none}
+  .sidebar{width:245px;background:var(--rail);border-right:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:10px;padding:6px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:8px}
+  .brand-icon{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--blue),var(--cyan));display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;color:#fff;flex-shrink:0}
+  .nav{border:0;background:transparent;color:var(--muted);padding:10px 12px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;width:100%}
+  .nav:hover{background:var(--surface);color:var(--fg)}
+  .nav.active{background:linear-gradient(135deg,var(--blue),var(--cyan));color:#fff}
+  .count-pill{background:rgba(255,255,255,.14);color:inherit;font-size:11px;padding:2px 7px;border-radius:999px;font-weight:800}
+  .count-pill.alert{background:var(--red);color:#fff}
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .topbar{min-height:60px;background:var(--rail);border-bottom:1px solid var(--line);padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .page-title{font-size:18px;font-weight:800}
+  .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .content{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:16px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700}
+  .kpi-val{font-size:24px;font-weight:800;margin-top:4px}
+  .kpi-sub{font-size:11px;color:var(--cyan);margin-top:3px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .card-title{font-size:15px;font-weight:800}
+  .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700}
+  .field input,.field textarea{background:var(--bg);border:1px solid var(--line);color:var(--fg);padding:10px 12px;border-radius:10px;font-family:inherit;font-size:13.5px;width:100%}
+  .field textarea{min-height:84px;resize:vertical}
+  .btn{border:1px solid var(--line);background:var(--surface-2);color:var(--fg);padding:8px 13px;border-radius:9px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+  .btn.primary{background:linear-gradient(135deg,var(--blue),var(--cyan));border:0;color:#fff}
+  .btn.danger{background:rgba(239,68,68,.16);border-color:var(--red);color:#fca5a5}
+  .btn.warn{background:rgba(245,158,11,.16);border-color:var(--amber);color:#fde68a}
+  .btn.success{background:rgba(34,197,94,.16);border-color:var(--green);color:#86efac}
+  .btn.sm{padding:5px 9px;font-size:11.5px;border-radius:7px}
+  .badge{font-size:10px;padding:2px 7px;border-radius:999px;font-weight:800;text-transform:uppercase;display:inline-flex}
+  .badge.admin{background:rgba(0,198,255,.2);color:var(--cyan)}
+  .badge.banned{background:rgba(239,68,68,.2);color:#fca5a5}
+  .badge.muted{background:rgba(245,158,11,.2);color:#fde68a}
+  .badge.ok{background:rgba(34,197,94,.2);color:#86efac}
+  .badge.verified{background:rgba(56,189,248,.2);color:#7dd3fc}
+  .badge.new{background:var(--red);color:#fff}
+  .table-wrap{width:100%;overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{font-size:11px;color:var(--muted);text-transform:uppercase}
+  .user-cell{display:flex;align-items:center;gap:9px}
+  .avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11.5px;color:#fff;overflow:hidden;flex-shrink:0}
+  .avatar img{width:100%;height:100%;object-fit:cover}
+  .msg-row{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  .msg-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .msg-row img.thumb{max-width:200px;border-radius:8px;border:1px solid var(--line)}
+  .mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .mp-card{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+  .mp-card img{width:100%;height:140px;object-fit:cover}
+  .mp-card-body{padding:11px;display:flex;flex-direction:column;gap:5px;flex:1}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:12px 14px}
+  .toast{position:fixed;bottom:18px;right:18px;background:var(--surface-2);border:1px solid var(--cyan);color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700;z-index:250;display:none}
+  .toast.show{display:block}
+  .view{display:none;flex-direction:column;gap:14px}
+  .view.active{display:flex}
+  @media(max-width:860px){
+    .app-shell{flex-direction:column}
+    .sidebar{width:100%;border-right:0;border-bottom:1px solid var(--line);padding:10px;flex-direction:row;flex-wrap:wrap;gap:6px}
+    .nav{width:auto;flex:1 1 auto;padding:7px 9px;font-size:12px;justify-content:center}
+    .content{padding:12px}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    .mp-grid{grid-template-columns:1fr}
+  }
+
+  /* === 2026 Modern Obsidian Glass Theme (Admin v7) === */
+  :root{
+    --bg:#06090f;
+    --rail:rgba(10,15,25,0.88);
+    --surface:rgba(17,24,39,0.78);
+    --surface-2:rgba(30,41,59,0.9);
+    --line:rgba(148,163,184,0.14);
+    --fg:#f8fafc;
+    --muted:#94a3b8;
+    --blue:#3b82f6;
+    --cyan:#38bdf8;
+    --green:#10b981;
+    --red:#f43f5e;
+    --amber:#f59e0b;
+  }
+  html,body{
+    background:
+      radial-gradient(900px 520px at 10% -10%, rgba(56,189,248,0.12), transparent 60%),
+      radial-gradient(800px 480px at 90% 10%, rgba(99,102,241,0.12), transparent 60%),
+      #06090f !important;
+    color:var(--fg);
+  }
+  .sidebar,.topbar,.card,.kpi,.gate-card,.msg-row,.mp-card,.toggle-row{
+    backdrop-filter:blur(16px);
+    -webkit-backdrop-filter:blur(16px);
+    border-color:var(--line) !important;
+  }
+  .brand-icon{
+    background:linear-gradient(135deg,#38bdf8,#3b82f6,#6366f1) !important;
+    box-shadow:0 4px 16px rgba(59,130,246,0.35);
+    border-radius:11px;
+  }
+  .nav.active,.btn.primary{
+    background:linear-gradient(135deg,#3b82f6,#6366f1) !important;
+    box-shadow:0 4px 14px rgba(59,130,246,0.32);
+    border:0 !important;
+  }
+  .kpi,.card{
+    border-radius:16px !important;
+    box-shadow:0 10px 28px rgba(0,0,0,0.28);
+  }
+  .btn svg,.nav svg{
+    width:15px;height:15px;display:block;flex-shrink:0;
+  }
+  .field input,.field textarea{
+    background:rgba(6,9,15,0.72) !important;
+    border:1px solid rgba(148,163,184,0.18) !important;
+  }
+  .field input:focus,.field textarea:focus{
+    outline:none;
+    border-color:#38bdf8 !important;
+    box-shadow:0 0 0 3px rgba(56,189,248,0.15);
+  }
+
+
+  .filter-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .filter-chip{border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:6px 11px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer}
+  .filter-chip.active{background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;border-color:transparent}
+  .file-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+  .file-card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:9px}
+  .file-preview{height:128px;border-radius:10px;background:rgba(15,23,42,0.85);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .file-preview img{width:100%;height:100%;object-fit:cover}
+  .file-meta{font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+  .ch-admin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+  .ch-admin-card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .ch-admin-top{display:flex;align-items:center;gap:10px}
+  .ch-admin-av{width:42px;height:42px;border-radius:11px;background:linear-gradient(135deg,#38bdf8,#3b82f6,#6366f1);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+  .ch-admin-av img{width:100%;height:100%;object-fit:cover}
+  .ch-drop-item{background:rgba(15,23,42,0.75);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:7px}
+</style>
+</head>
+<body>
+  <svg style="display:none" aria-hidden="true">
+    <symbol id="ic-ban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+  </svg>
+  <div class="gate" id="adminGate">
+    <form class="gate-card" onsubmit="unlockAdmin(event)">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="brand-icon">HG</div>
+        <div><b>Admin Panel Lock</b><div style="font-size:12px;color:var(--muted)">Enter admin passcode</div></div>
+      </div>
+      <div class="field"><label>Admin Passcode</label><input id="gatePass" type="password" required /></div>
+      <div class="gate-err" id="gateErr"></div>
+      <button class="btn primary" type="submit">Unlock Admin Panel</button>
+    </form>
+  </div>
+
+  <div class="app-shell locked" id="appShell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-icon">HG</div><div><b>HustleGram</b><div style="font-size:11px;color:var(--muted)">Admin Panel</div></div></div>
+      <button class="nav active" onclick="setView('controls', this)"><span>Controls</span></button>
+      <button class="nav" onclick="setView('users', this)"><span>Users</span><span class="count-pill" id="cntUsers">0</span></button>
+      <button class="nav" onclick="setView('messages', this)"><span>All Chats</span><span class="count-pill" id="cntMsgs">0</span></button>
+      <button class="nav" onclick="setView('market', this)"><span>Marketplace</span><span class="count-pill" id="cntMarket">0</span></button>
+      <button class="nav" onclick="setView('feed', this)"><span>Feed</span><span class="count-pill" id="cntFeed">0</span></button>
+      <button class="nav" onclick="setView('channels', this)"><span>Channels</span><span class="count-pill" id="cntChannels">0</span></button>
+      <button class="nav" onclick="setView('files', this)"><span>Files</span><span class="count-pill" id="cntFiles">0</span></button>
+      <button class="nav" onclick="setView('audit', this)"><span>New Joins &amp; Log</span><span class="count-pill alert" id="cntAudit">0</span></button>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="page-title" id="pageTitle">Group Controls</div>
+        <div class="top-actions">
+          <button class="btn" onclick="loadAll()">Refresh</button>
+          <button class="btn primary" type="button" onclick="openMainApp()">Open Site</button>
+          <button class="btn warn" onclick="lockAdmin()">Lock</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <div class="kpis">
+          <div class="kpi"><div class="kpi-label">Members</div><div class="kpi-val" id="kpiUsers">0</div><div class="kpi-sub" id="kpiBanned">0 banned · <span id="kpiOnline">0 online</span></div></div>
+          <div class="kpi"><div class="kpi-label">Messages</div><div class="kpi-val" id="kpiMsgs">0</div><div class="kpi-sub" id="kpiGroupState">Open</div></div>
+          <div class="kpi"><div class="kpi-label">Marketplace</div><div class="kpi-val" id="kpiMarket">0</div><div class="kpi-sub">Open</div></div>
+          <div class="kpi"><div class="kpi-label">Feed Posts</div><div class="kpi-val" id="kpiActs">0</div><div class="kpi-sub">Live</div></div>
+          <div class="kpi"><div class="kpi-label">Channels</div><div class="kpi-val" id="kpiChannels">0</div><div class="kpi-sub" id="kpiDrops">0 drops</div></div>
+          <div class="kpi"><div class="kpi-label">Files &amp; Media</div><div class="kpi-val" id="kpiFiles">0</div><div class="kpi-sub">Vault</div></div>
+        </div>
+
+        <section class="view active" id="view-controls">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Group Chat Controls</div>
+              <div class="toggle-row"><div><b>Lock Group Chat</b></div><button class="btn warn" id="toggleLockBtn" onclick="toggleGroupLock()">Lock Chat</button></div>
+              <div class="field"><label>Pinned Notice</label><input id="pinnedNoticeInput" /></div>
+              <div class="field"><label>Slow Mode (sec)</label><input type="number" id="slowModeInput" min="0" max="300" value="0" /></div>
+              <button class="btn primary" onclick="saveGroupSettings()">Save Group Settings</button>
+            </div>
+            <div class="card">
+              <div class="card-title">Marketplace Controls</div>
+              <div class="toggle-row"><div><b>Enable Marketplace</b></div><button class="btn success" id="toggleMpEnabledBtn" onclick="toggleMpEnabled()">Enabled</button></div>
+              <div style="font-size:12.5px;color:var(--muted)">Changes broadcast immediately to connected APK &amp; web users.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-users">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">Members</div>
+              <input id="userSearch" placeholder="Search name or @handle..." oninput="renderUsers()" style="background:var(--bg);border:1px solid var(--line);color:var(--fg);padding:8px 12px;border-radius:9px;min-width:220px" />
+            </div>
+            <div class="table-wrap">
+              <table><thead><tr><th>Member</th><th>Handle</th><th>Status</th><th>Actions</th></tr></thead><tbody id="usersTbody"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" id="view-messages">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">All Chats</div>
+              <input id="msgSearch" placeholder="Search..." oninput="renderMessages()" style="background:var(--bg);border:1px solid var(--line);color:var(--fg);padding:8px 12px;border-radius:9px;min-width:220px" />
+            </div>
+            <div id="messagesList" style="display:grid;gap:10px"></div>
+          </div>
+        </section>
+
+        <section class="view" id="view-market">
+          <div class="card"><div class="card-title">Marketplace Listings</div><div class="mp-grid" id="marketGrid"></div></div>
+        </section>
+
+        <section class="view" id="view-feed">
+          <div class="card">
+            <div class="card-title">Post Admin Update to Feed</div>
+            <div class="field"><label>Title</label><input id="actTitle" /></div>
+            <div class="field"><label>Message</label><textarea id="actBody"></textarea></div>
+            <button class="btn primary" onclick="postFeedAdmin()">Publish Immediately</button>
+          </div>
+          <div class="card"><div class="card-title">Feed Posts</div><div id="feedList" style="display:grid;gap:10px"></div></div>
+        </section>
+
+                <section class="view" id="view-channels">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title">Create Broadcast Channel</div>
+              <div class="field"><label>Channel Name</label><input id="admChName" placeholder="e.g. HustleGram Drops" /></div>
+              <div class="field"><label>Handle (without @)</label><input id="admChHandle" placeholder="e.g. hustledrops" /></div>
+              <div class="field"><label>Description</label><textarea id="admChDesc" placeholder="Channel description..."></textarea></div>
+              <div class="toggle-row"><div><b>Copy Lock</b></div><input type="checkbox" id="admChCopyLock" checked /></div>
+              <button class="btn primary" type="button" onclick="adminCreateChannel()">Create Channel</button>
+            </div>
+            <div class="card">
+              <div class="card-title">Broadcast Channel Drop</div>
+              <div class="field"><label>Target Channel</label><select id="admDropChannel" style="background:var(--bg);border:1px solid var(--line);color:var(--fg);padding:10px 12px;border-radius:10px"></select></div>
+              <div class="field"><label>Banner Title</label><input id="admDropBanner" placeholder="e.g. HustleGram Channel Drop" /></div>
+              <div class="field"><label>Drop Message</label><textarea id="admDropBody" placeholder="Broadcast announcement..."></textarea></div>
+              <button class="btn primary" type="button" onclick="adminPublishDrop()">Publish Drop</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div class="card-title">Channels Directory Control</div></div>
+            <div class="ch-admin-grid" id="adminChannelsGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div class="card-title">Recent Channel Drops</div></div>
+            <div id="adminDropsList" style="display:grid;gap:10px"></div>
+          </div>
+        </section>
+
+        <section class="view" id="view-files">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">Files &amp; Media Vault</div>
+              <div class="filter-bar">
+                <button class="filter-chip active" data-ftype="all" onclick="setFileFilter('all', this)">All</button>
+                <button class="filter-chip" data-ftype="photo" onclick="setFileFilter('photo', this)">Photos</button>
+                <button class="filter-chip" data-ftype="audio" onclick="setFileFilter('audio', this)">Voice Notes</button>
+                <button class="filter-chip" data-ftype="file" onclick="setFileFilter('file', this)">Documents</button>
+                <input id="fileSearch" placeholder="Search filename or @handle..." oninput="renderFiles()" style="background:var(--bg);border:1px solid var(--line);color:var(--fg);padding:7px 11px;border-radius:9px;min-width:200px" />
+              </div>
+            </div>
+            <div class="file-grid" id="filesGrid"></div>
+          </div>
+        </section>
+
+        <section class="view" id="view-audit">
+          <div class="card">
+            <div class="card-head"><div class="card-title">New Joins &amp; Audit Log</div><button class="btn danger sm" onclick="clearAuditLogs()">Clear Logs</button></div>
+            <div class="table-wrap"><table><thead><tr><th>Action</th><th>Target</th><th>Details</th><th>Time</th></tr></thead><tbody id="auditTbody"></tbody></table></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script>
+  const SUPABASE_URL = 'https://ifvctospqpqkykgebfca.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_NCQ2_qCG298XNb3SYYWACQ_hjkKvby0';
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const liveChan = sb.channel('hg-realtime-v6', { config: { broadcast: { self: false }, presence: { key: 'admin' } } });
+  let onlineHandles = new Set();
+  liveChan.on('presence', { event: 'sync' }, () => {
+    const st = liveChan.presenceState();
+    const s = new Set();
+    Object.values(st).forEach(arr => (arr||[]).forEach(p => { if (p && p.handle) s.add(String(p.handle).toLowerCase()); }));
+    onlineHandles = s;
+    const el = document.getElementById('kpiOnline');
+    if (el) el.textContent = onlineHandles.size + ' online';
+    if (typeof renderUsers === 'function') renderUsers();
+  });
+  liveChan.subscribe(async (status) => {
+    if (status === 'SUBSCRIBED') {
+      try { await liveChan.track({ handle: 'admin', role: 'admin', at: Date.now() }); } catch {}
+    }
+  });
+
+  const ADMIN_PASS = 'Emma@123';
+  const SESSION_KEY = 'hg_admin_unlocked_v4';
+  const META_PREFIX = '::HGMETA::';
+
+  let users=[], messages=[], marketItems=[], feedPosts=[], auditLogs=[];
+  let settings={ id:1, is_locked:false, pinned_notice:'Welcome to HustleGram!', slow_mode_sec:0, marketplace_enabled:true };
+
+  function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));}
+  function initials(n){return (n||'U').split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase();}
+  function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+  function unpackMeta(raw){
+    const s = String(raw||'');
+    const idx = s.indexOf('\n' + META_PREFIX);
+    if (idx === -1) return { text: s, meta: {} };
+    try { return { text: s.slice(0, idx), meta: JSON.parse(s.slice(idx + 1 + META_PREFIX.length)) }; }
+    catch { return { text: s, meta: {} }; }
+  }
+
+  function unlockAdmin(e){
+    e.preventDefault();
+    if (document.getElementById('gatePass').value === ADMIN_PASS) {
+      sessionStorage.setItem(SESSION_KEY, '1');
+      document.getElementById('adminGate').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('locked');
+      loadAll();
+    } else {
+      document.getElementById('gateErr').textContent = 'Invalid passcode.';
+    }
+  }
+  function lockAdmin(){
+    sessionStorage.removeItem(SESSION_KEY);
+    document.getElementById('appShell').classList.add('locked');
+    document.getElementById('adminGate').classList.remove('hidden');
+  }
+  function openMainApp(){
+    const target = window.USER_APP_URL || '';
+    if (target){
+      window.open(target, '_blank', 'noopener,noreferrer');
+    } else {
+      showToast('Use the HustleGram app on your device');
+    }
+  }
+
+  const VIEW_TITLES = { controls:'Group Controls', users:'Members', messages:'All Chats', market:'Marketplace', feed:'Feed Posts', audit:'New Joins & Log' };
+  function setView(v, btn){
+    document.querySelectorAll('.nav').forEach(b=>b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('.view').forEach(s=>s.classList.remove('active'));
+    document.getElementById('view-'+v).classList.add('active');
+    document.getElementById('pageTitle').textContent = VIEW_TITLES[v] || 'Admin Panel';
+  }
+
+  function updateKPIs(){
+    document.getElementById('cntUsers').textContent = users.length;
+    document.getElementById('cntMsgs').textContent = messages.length;
+    document.getElementById('cntMarket').textContent = marketItems.length;
+    document.getElementById('cntFeed').textContent = feedPosts.length;
+    document.getElementById('cntAudit').textContent = auditLogs.length;
+    document.getElementById('kpiUsers').textContent = users.length;
+    document.getElementById('kpiBanned').textContent = users.filter(u=>u.is_banned).length + ' banned';
+    document.getElementById('kpiMsgs').textContent = messages.length;
+    document.getElementById('kpiGroupState').textContent = settings.is_locked ? 'Locked' : 'Open';
+    document.getElementById('kpiMarket').textContent = marketItems.length;
+    document.getElementById('kpiActs').textContent = feedPosts.length;
+    document.getElementById('toggleLockBtn').textContent = settings.is_locked ? 'Unlock Chat' : 'Lock Chat';
+    document.getElementById('pinnedNoticeInput').value = settings.pinned_notice || '';
+    document.getElementById('slowModeInput').value = settings.slow_mode_sec || 0;
+    document.getElementById('toggleMpEnabledBtn').textContent = settings.marketplace_enabled===false ? 'Paused' : 'Enabled';
+  }
+
+  async function loadAll(){
+    if (!sessionStorage.getItem(SESSION_KEY)) return;
+    const [uRes, mRes, sRes, mkRes, aRes, alRes] = await Promise.all([
+      sb.from('hg_users').select('*').order('created_at', { ascending:false }),
+      sb.from('hg_messages').select('*').order('created_at', { ascending:false }).limit(200),
+      sb.from('hg_settings').select('*').eq('id', 1).maybeSingle(),
+      sb.from('hg_marketplace').select('*').order('created_at', { ascending:false }).limit(150),
+      sb.from('hg_activities').select('*').order('created_at', { ascending:false }).limit(80),
+      sb.from('hg_audit_logs').select('*').order('created_at', { ascending:false }).limit(150)
+    ]);
+    if (uRes.data) users = uRes.data;
+    if (mRes.data) messages = mRes.data;
+    if (sRes.data) settings = { ...settings, ...sRes.data };
+    if (mkRes.data) marketItems = mkRes.data;
+    if (aRes.data) feedPosts = aRes.data;
+    if (alRes.data) auditLogs = alRes.data;
+    updateKPIs(); renderUsers(); renderMessages(); renderMarket(); renderFeed(); renderAudit();
+  }
+
+  async function toggleGroupLock(){
+    settings.is_locked = !settings.is_locked; updateKPIs(); showToast(settings.is_locked?'Chat Locked':'Chat Unlocked');
+    await sb.from('hg_settings').update({ is_locked:settings.is_locked }).eq('id',1);
+  }
+  let pinnedList = [];
+  async function saveGroupSettings(){
+    const notice = document.getElementById('pinnedNoticeInput').value;
+    const slow = parseInt(document.getElementById('slowModeInput').value||'0',10)||0;
+    settings.pinned_notice = notice; settings.slow_mode_sec = slow;
+    if (notice.trim() && !pinnedList.some(p=>p.text===notice.trim())){
+      pinnedList.unshift({ id:'pin-'+Date.now(), text:notice.trim(), by:'Admin', at:Date.now() });
+      pinnedList = pinnedList.slice(0,15);
+    }
+    liveChan.send({ type:'broadcast', event:'pin_update', payload:{ notice, pins: pinnedList } });
+    showToast('Saved & synced pins');
+    await sb.from('hg_settings').update({ pinned_notice:notice, slow_mode_sec:slow }).eq('id',1);
+  }
+  async function toggleMpEnabled(){
+    settings.marketplace_enabled = settings.marketplace_enabled===false ? true : false;
+    updateKPIs(); showToast(settings.marketplace_enabled?'Marketplace Enabled':'Marketplace Paused');
+    await sb.from('hg_settings').update({ marketplace_enabled:settings.marketplace_enabled }).eq('id',1);
+  }
+
+  function renderUsers(){
+    const q = (document.getElementById('userSearch').value||'').toLowerCase();
+    const rows = users.filter(u=>(u.display_name+' '+u.handle).toLowerCase().includes(q));
+    document.getElementById('usersTbody').innerHTML = rows.map(u=>`
+      <tr>
+        <td><div class="user-cell"><div class="avatar" style="background:${esc(u.avatar_color||'#2b5278')}">${u.avatar_url?`<img loading="lazy" src="${esc(u.avatar_url)}" />`:esc(initials(u.display_name))}</div><div><span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${onlineHandles.has(String(u.handle||'').toLowerCase())?'#22c55e':'#64748b'}" title="${onlineHandles.has(String(u.handle||'').toLowerCase())?'Online':'Offline'}"></span><b>${esc(u.display_name)}</b>${u.is_verified?` <span class="badge verified" title="Verified">✓</span>`:''}<div style="font-size:11px;color:var(--muted)">${esc(u.bio||'')}</div></div></div></td>
+        <td><div>@${esc(u.handle)}</div></td>
+        <td>${u.is_banned?'<span class="badge banned">Banned</span>':(u.is_muted?'<span class="badge muted">Muted</span>':'<span class="badge ok">Active</span>')}</td>
+        <td style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn sm ${u.is_verified?'primary':''}" onclick="toggleVerified('${esc(u.id)}','${esc(u.handle)}',${!u.is_verified})">${u.is_verified?'Remove Blue Tick':'Blue Tick'}</button>
+          <button class="btn sm warn" onclick="toggleFlag('${esc(u.id)}','is_muted',${!u.is_muted})">${u.is_muted?'Unmute':'Mute'}</button>
+          <button class="btn sm danger" onclick="toggleFlag('${esc(u.id)}','is_banned',${!u.is_banned})"><svg width="13" height="13"><use href="#ic-ban"/></svg> ${u.is_banned?'Unban':'Ban'}</button>
+        </td>
+      </tr>`).join('');
+  }
+  async function toggleFlag(id,field,val){
+    users = users.map(u=>u.id===id?{...u,[field]:val}:u);
+    updateKPIs(); renderUsers(); showToast('Updated');
+    await sb.from('hg_users').update({[field]:val}).eq('id',id);
+    sb.from('hg_audit_logs').insert({ action: field==='is_banned'?(val?'BAN':'UNBAN'):'MUTE', target:id, detail:field+'='+val }).then(()=>{});
+  }
+  async function toggleVerified(id, handle, val){
+    users = users.map(u=>u.id===id?{...u,is_verified:val}:u);
+    updateKPIs(); renderUsers();
+    liveChan.send({ type:'broadcast', event:'verify_update', payload:{ user_id:id, handle, is_verified:val } });
+    const { error } = await sb.from('hg_users').update({ is_verified:val }).eq('id',id);
+    if (error){
+      showToast('DB needs is_verified column (broadcast sent)');
+    } else {
+      showToast(val ? 'Blue tick ON for @'+handle : 'Blue tick OFF for @'+handle);
+    }
+    sb.from('hg_audit_logs').insert({ action: val?'VERIFY_ON':'VERIFY_OFF', target:'@'+handle, detail:'is_verified='+val }).then(()=>{});
+  }
+
+  function renderMessages(){
+    const q = (document.getElementById('msgSearch').value||'').toLowerCase();
+    const rows = messages.filter(m=>((m.content||'')+' '+(m.handle||'')).toLowerCase().includes(q));
+    document.getElementById('messagesList').innerHTML = rows.map(m=>`
+      <div class="msg-row">
+        <div class="msg-row-head"><div><b>${esc(m.display_name)}</b> @${esc(m.handle)} · ${esc(m.kind||'chat')}</div><div style="display:flex;gap:6px"><button class="btn sm warn" onclick="banFromAdmin('${esc(m.user_id)}','${esc(m.handle)}')"><svg width="13" height="13"><use href="#ic-ban"/></svg> Ban User</button><button class="btn sm danger" onclick="delMsg('${esc(m.id)}')">Delete</button></div></div>
+        ${m.content?`<div>${esc(m.content)}</div>`:''}
+        ${m.photo_data?`<img class="thumb" loading="lazy" src="${esc(m.photo_data)}" />`:''}
+        ${m.audio_data?`<audio controls src="${esc(m.audio_data)}" style="height:34px;max-width:100%"></audio>`:''}
+        ${m.file_data?`<a href="${esc(m.file_data)}" download="${esc(m.file_name||'file')}" style="color:var(--cyan);font-size:12px">Attachment: ${esc(m.file_name||'File')}</a>`:''}
+      </div>`).join('');
+  }
+  async function banFromAdmin(userId, handle){
+    if (!userId) return;
+    users = users.map(u=>u.id===userId?{...u,is_banned:true}:u); updateKPIs(); renderUsers(); showToast('Banned @'+handle);
+    await sb.from('hg_users').update({ is_banned:true }).eq('id',userId);
+    sb.from('hg_audit_logs').insert({ action:'BAN', target:'@'+handle, detail:'Banned from All Chats' }).then(()=>{});
+  }
+  async function delMsg(id){
+    messages = messages.filter(m=>m.id!==id); updateKPIs(); renderMessages(); showToast('Deleted');
+    liveChan.send({ type:'broadcast', event:'msg_delete', payload:{ id } });
+    await sb.from('hg_messages').delete().eq('id',id);
+  }
+
+  function renderMarket(){
+    document.getElementById('marketGrid').innerHTML = marketItems.map(it=>`
+      <div class="mp-card">
+        ${it.photo_data?`<img loading="lazy" src="${esc(it.photo_data)}" />`:''}
+        <div class="mp-card-body"><b style="color:var(--cyan)">${esc(it.price)}</b><b>${esc(it.title)}</b><span style="font-size:12px;color:var(--muted)">@${esc(it.seller_handle)}</span><button class="btn sm danger" style="margin-top:8px" onclick="delMp('${esc(it.id)}')">Delete</button></div>
+      </div>`).join('');
+  }
+  async function delMp(id){
+    marketItems = marketItems.filter(x=>x.id!==id); updateKPIs(); renderMarket(); showToast('Deleted');
+    await sb.from('hg_marketplace').delete().eq('id',id);
+  }
+
+  function renderFeed(){
+    document.getElementById('feedList').innerHTML = feedPosts.map(a=>{
+      const { text, meta } = unpackMeta(a.body);
+      return `
+      <div class="msg-row">
+        <div class="msg-row-head"><b>${esc(a.title)} · @${esc(a.author_handle||'member')}</b><button class="btn sm danger" onclick="delFeed('${esc(a.id)}')">Delete</button></div>
+        ${text?`<div>${esc(text)}</div>`:''}
+        ${meta.photo?`<img class="thumb" loading="lazy" src="${esc(meta.photo)}" />`:''}
+      </div>`;
+    }).join('');
+  }
+  async function postFeedAdmin(){
+    const titleEl=document.getElementById('actTitle'), bodyEl=document.getElementById('actBody');
+    const title=titleEl.value.trim(), body=bodyEl.value.trim();
+    if(!title||!body) return;
+    titleEl.value=''; bodyEl.value='';
+    const tempId='tmp-'+Date.now();
+    feedPosts.unshift({ id:tempId, title, body, author_name:'Admin', author_handle:'admin', created_at:new Date().toISOString() });
+    updateKPIs(); renderFeed(); showToast('Published!');
+    const { data, error } = await sb.from('hg_activities').insert({title,body,author_name:'Admin',author_handle:'admin'}).select().single();
+    if (error){ feedPosts=feedPosts.filter(x=>x.id!==tempId); renderFeed(); showToast('Error: '+error.message); return; }
+    feedPosts = feedPosts.map(x=>x.id===tempId?data:x); renderFeed();
+    liveChan.send({ type:'broadcast', event:'feed_fast', payload:data });
+  }
+  async function delFeed(id){
+    feedPosts = feedPosts.filter(x=>x.id!==id); updateKPIs(); renderFeed(); showToast('Deleted');
+    liveChan.send({ type:'broadcast', event:'feed_delete', payload:{ id } });
+    await sb.from('hg_activities').delete().eq('id',id);
+  }
+
+  function renderAudit(){
+    document.getElementById('auditTbody').innerHTML = auditLogs.map(l=>`
+      <tr><td><span class="badge ${l.action==='SIGNUP'?'new':'admin'}">${esc(l.action)}</span></td><td><b>${esc(l.target||'—')}</b></td><td>${esc(l.detail||'—')}</td><td>${l.created_at?new Date(l.created_at).toLocaleString():'—'}</td></tr>`).join('');
+  }
+  async function clearAuditLogs(){
+    auditLogs = []; updateKPIs(); renderAudit(); showToast('Cleared');
+    await sb.from('hg_audit_logs').delete().neq('id','00000000-0000-0000-0000-000000000000');
+  }
+
+
+  let adminChannels = [], adminDrops = [], fileFilter = 'all';
+  const CH_CACHE_KEY = 'hg_channels_v1';
+
+  const VIEW_TITLES_V8 = {
+    controls:'Group Controls', users:'Members', messages:'All Chats',
+    market:'Marketplace', feed:'Feed Posts', channels:'Channel Control',
+    files:'Files & Media Vault', audit:'New Joins & Log'
+  };
+  const origSetView = setView;
+  setView = function(v, btn){
+    origSetView(v, btn);
+    document.getElementById('pageTitle').textContent = VIEW_TITLES_V8[v] || 'Admin Panel';
+    if (v === 'channels'){ renderAdminChannels(); renderAdminDrops(); }
+    if (v === 'files'){ renderFiles(); }
+  };
+
+  function getMediaItems(){
+    const items = [];
+    messages.forEach(m => {
+      if (m.photo_data){
+        items.push({ id: m.id, kind:'photo', name: m.file_name || ('photo-'+m.id+'.jpg'), handle: m.handle || 'member', src: m.photo_data, created_at: m.created_at, source:'chat' });
+      }
+      if (m.audio_data){
+        items.push({ id: m.id, kind:'audio', name: m.file_name || ('voice-'+m.id+'.webm'), handle: m.handle || 'member', src: m.audio_data, created_at: m.created_at, source:'chat' });
+      }
+      if (m.file_data){
+        items.push({ id: m.id, kind:'file', name: m.file_name || 'attachment', handle: m.handle || 'member', src: m.file_data, size: m.file_size || 0, created_at: m.created_at, source:'chat' });
+      }
+    });
+    adminDrops.forEach(d => {
+      if (d.photo_data){
+        items.push({ id: d.id, kind:'photo', name: d.banner || 'channel-drop.jpg', handle: d.author || 'channel', src: d.photo_data, created_at: d.created_at, source:'channel' });
+      }
+    });
+    return items;
+  }
+
+  function setFileFilter(kind, btn){
+    fileFilter = kind;
+    document.querySelectorAll('.filter-chip').forEach(b => b.classList.toggle('active', b === btn));
+    renderFiles();
+  }
+
+  function renderFiles(){
+    const grid = document.getElementById('filesGrid'); if (!grid) return;
+    const q = (document.getElementById('fileSearch')?.value || '').toLowerCase();
+    const list = getMediaItems().filter(it => {
+      if (fileFilter !== 'all' && it.kind !== fileFilter) return false;
+      return !q || (it.name + ' ' + it.handle + ' ' + it.source).toLowerCase().includes(q);
+    });
+    if (!list.length){
+      grid.innerHTML = '<div style="color:var(--muted);font-size:13px">No files match the current filter.</div>';
+      return;
+    }
+    grid.innerHTML = list.map(it => {
+      const prev = it.kind === 'photo'
+        ? `<img loading="lazy" src="${esc(it.src)}" alt="${esc(it.name)}" />`
+        : (it.kind === 'audio'
+          ? `<audio controls src="${esc(it.src)}" style="width:92%"></audio>`
+          : `<span style="font-size:12px;color:var(--cyan);font-weight:700">DOC / FILE</span>`);
+      const delAction = it.source === 'chat' ? `delMsg('${esc(it.id)}')` : `adminDeleteDrop('${esc(it.id)}')`;
+      return `<div class="file-card">
+        <div class="file-preview">${prev}</div>
+        <b style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.name)}</b>
+        <div class="file-meta"><span>@${esc(it.handle)}</span><span>${esc(it.source)}</span></div>
+        <div style="display:flex;gap:6px;margin-top:auto">
+          <a class="btn sm primary" download="${esc(it.name)}" href="${esc(it.src)}">Download</a>
+          <button class="btn sm danger" type="button" onclick="${delAction}">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function loadChannelsAdmin(){
+    try {
+      const [chRes, drRes] = await Promise.all([
+        sb.from('hg_channels').select('*').order('created_at', { ascending:false }),
+        sb.from('hg_channel_drops').select('*').order('created_at', { ascending:false }).limit(120)
+      ]);
+      if (Array.isArray(chRes.data) && chRes.data.length){
+        adminChannels = chRes.data.map(r => ({
+          id: r.id, name: r.name, handle: r.handle,
+          description: r.description || '', avatar_url: r.avatar_url || '',
+          copy_lock: !!r.copy_lock, created_at: r.created_at
+        }));
+      } else {
+        try {
+          const cached = JSON.parse(localStorage.getItem(CH_CACHE_KEY) || '[]');
+          adminChannels = Array.isArray(cached) ? cached : [];
+        } catch { adminChannels = []; }
+      }
+      if (Array.isArray(drRes.data)){
+        adminDrops = drRes.data.map(r => ({
+          id: r.id, channel_id: r.channel_id, banner: r.banner || 'HustleGram Channel Drop',
+          body: r.body || '', author: r.author || 'Admin', photo_data: r.photo_data || '', created_at: r.created_at
+        }));
+      } else {
+        adminDrops = [];
+      }
+    } catch {}
+    syncChannelCounts();
+    populateDropChannelSelect();
+    renderAdminChannels();
+    renderAdminDrops();
+  }
+
+  function syncChannelCounts(){
+    const mediaCount = getMediaItems().length;
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('cntChannels', adminChannels.length);
+    setTxt('cntFiles', mediaCount);
+    setTxt('kpiChannels', adminChannels.length);
+    setTxt('kpiDrops', adminDrops.length + ' drops');
+    setTxt('kpiFiles', mediaCount);
+  }
+
+  function populateDropChannelSelect(){
+    const sel = document.getElementById('admDropChannel'); if (!sel) return;
+    if (!adminChannels.length){
+      sel.innerHTML = '<option value="ch-drops">HustleGram Drops (default)</option>';
+      return;
+    }
+    sel.innerHTML = adminChannels.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (@${esc(c.handle)})</option>`).join('');
+  }
+
+  function renderAdminChannels(){
+    const grid = document.getElementById('adminChannelsGrid'); if (!grid) return;
+    if (!adminChannels.length){
+      grid.innerHTML = '<div style="color:var(--muted);font-size:13px">No channels yet. Create one above.</div>';
+      return;
+    }
+    grid.innerHTML = adminChannels.map(c => `
+      <div class="ch-admin-card">
+        <div class="ch-admin-top">
+          <div class="ch-admin-av">${c.avatar_url?`<img src="${esc(c.avatar_url)}" />`:esc(initials(c.name))}</div>
+          <div style="min-width:0">
+            <b>${esc(c.name)}</b>
+            <div style="font-size:12px;color:var(--muted)">@${esc(c.handle)}</div>
+          </div>
+        </div>
+        <div style="font-size:12.5px;color:var(--muted)">${esc(c.description || 'Broadcast channel')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <span class="badge ${c.copy_lock?'muted':'ok'}">${c.copy_lock?'Copy Lock ON':'Copy Open'}</span>
+          <button class="btn sm warn" type="button" onclick="adminToggleCopyLock('${esc(c.id)}',${!c.copy_lock})">${c.copy_lock?'Unlock Copy':'Enable Copy Lock'}</button>
+          <button class="btn sm danger" type="button" onclick="adminDeleteChannel('${esc(c.id)}')">Delete</button>
+        </div>
+      </div>`).join('');
+  }
+
+  function renderAdminDrops(){
+    const box = document.getElementById('adminDropsList'); if (!box) return;
+    if (!adminDrops.length){
+      box.innerHTML = '<div style="color:var(--muted);font-size:13px">No channel drops recorded yet.</div>';
+      return;
+    }
+    box.innerHTML = adminDrops.map(d => `
+      <div class="ch-drop-item">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <b>${esc(d.banner)}</b>
+          <button class="btn sm danger" type="button" onclick="adminDeleteDrop('${esc(d.id)}')">Delete</button>
+        </div>
+        <div style="font-size:13px">${esc(d.body)}</div>
+        <div style="font-size:11.5px;color:var(--muted)">Channel: ${esc(d.channel_id)} · Signed: ${esc(d.author)}</div>
+      </div>`).join('');
+  }
+
+  async function adminCreateChannel(){
+    const name = document.getElementById('admChName').value.trim();
+    const handle = (document.getElementById('admChHandle').value || name).toLowerCase().replace(/[^a-z0-9._]/g,'').slice(0,20) || 'channel';
+    const description = document.getElementById('admChDesc').value.trim() || 'Official broadcast channel';
+    const copy_lock = !!document.getElementById('admChCopyLock').checked;
+    if (!name){ showToast('Enter a channel name'); return; }
+    const row = { id:'ch-'+Date.now(), name, handle, description, copy_lock, created_at:new Date().toISOString() };
+    adminChannels.unshift(row);
+    document.getElementById('admChName').value = '';
+    document.getElementById('admChHandle').value = '';
+    document.getElementById('admChDesc').value = '';
+    syncChannelCounts(); populateDropChannelSelect(); renderAdminChannels();
+    showToast('Channel created');
+    await sb.from('hg_channels').insert(row);
+    sb.from('hg_audit_logs').insert({ action:'CHANNEL_CREATE', target:'@'+handle, detail:name }).then(()=>{});
+  }
+
+  async function adminToggleCopyLock(id, val){
+    adminChannels = adminChannels.map(c => c.id===id ? { ...c, copy_lock:val } : c);
+    renderAdminChannels(); showToast(val?'Copy Lock ON':'Copy Lock OFF');
+    await sb.from('hg_channels').update({ copy_lock:val }).eq('id',id);
+  }
+
+  async function adminDeleteChannel(id){
+    if (!confirm('Delete this channel?')) return;
+    adminChannels = adminChannels.filter(c => c.id!==id);
+    adminDrops = adminDrops.filter(d => d.channel_id!==id);
+    syncChannelCounts(); populateDropChannelSelect(); renderAdminChannels(); renderAdminDrops();
+    showToast('Channel deleted');
+    await sb.from('hg_channels').delete().eq('id',id);
+  }
+
+  async function adminPublishDrop(){
+    const channel_id = document.getElementById('admDropChannel').value || 'ch-drops';
+    const banner = document.getElementById('admDropBanner').value.trim() || 'HustleGram Channel Drop';
+    const body = document.getElementById('admDropBody').value.trim();
+    if (!body){ showToast('Enter drop message'); return; }
+    document.getElementById('admDropBanner').value = '';
+    document.getElementById('admDropBody').value = '';
+    const drop = { id:'drop-'+Date.now(), channel_id, banner, body, author:'Admin', created_at:new Date().toISOString() };
+    adminDrops.unshift(drop);
+    syncChannelCounts(); renderAdminDrops(); renderFiles();
+    liveChan.send({ type:'broadcast', event:'channel_drop', payload:{ channelId:channel_id, drop:{ id:drop.id, banner:drop.banner, text:drop.body, author:drop.author, created_at:Date.now() } } });
+    showToast('Drop broadcast!');
+    await sb.from('hg_channel_drops').insert({ channel_id, banner, body, author:'Admin' });
+  }
+
+  async function adminDeleteDrop(id){
+    adminDrops = adminDrops.filter(d => String(d.id) !== String(id));
+    syncChannelCounts(); renderAdminDrops(); renderFiles(); showToast('Drop deleted');
+    await sb.from('hg_channel_drops').delete().eq('id',id);
+  }
+
+  const origLoadAll = loadAll;
+  loadAll = async function(){
+    await origLoadAll();
+    await loadChannelsAdmin();
+  };
+
+  if (sessionStorage.getItem(SESSION_KEY)) {
+    document.getElementById('adminGate').classList.add('hidden');
+    document.getElementById('appShell').classList.remove('locked');
+    loadAll();
+  }
+</script>
+</body>
+</html>
